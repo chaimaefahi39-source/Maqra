@@ -13,8 +13,11 @@ import {
   TextInput,
   KeyboardAvoidingView,
   Platform,
+  Alert,
 } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Typography, Spacing, BorderRadius } from '../src/theme';
 import { ProgressRing } from '../src/components/ProgressRing';
@@ -39,6 +42,7 @@ export default function DashboardScreen() {
   const [newAuthor, setNewAuthor] = useState('');
   const [newRating, setNewRating] = useState(5);
   const [newProgress, setNewProgress] = useState('0');
+  const [newCoverUri, setNewCoverUri] = useState<string | null>(null);
   const [formErrors, setFormErrors] = useState<{ title?: string; author?: string }>({});
 
   const { 
@@ -71,8 +75,44 @@ export default function DashboardScreen() {
     setNewAuthor('');
     setNewRating(5);
     setNewProgress('0');
+    setNewCoverUri(null);
     setFormErrors({});
     setAddModalVisible(true);
+  };
+
+  const handlePickCover = () => {
+    const launchGallery = async () => {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [2, 3],
+        quality: 0.7,
+      });
+      if (!result.canceled) setNewCoverUri(result.assets[0].uri);
+    };
+
+    const launchCamera = async () => {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return;
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        aspect: [2, 3],
+        quality: 0.7,
+      });
+      if (!result.canceled) setNewCoverUri(result.assets[0].uri);
+    };
+
+    Alert.alert(
+      t('bookCover'),
+      '',
+      [
+        { text: t('takePhoto'), onPress: launchCamera },
+        { text: t('chooseGallery'), onPress: launchGallery },
+        { text: t('buttonCancel'), style: 'cancel' },
+      ]
+    );
   };
 
   const handleAddBook = () => {
@@ -94,7 +134,7 @@ export default function DashboardScreen() {
     if (isNaN(prog)) prog = 0;
     prog = Math.min(Math.max(prog, 0), 100);
 
-    addBook(newTitle.trim(), newAuthor.trim(), newRating, prog);
+    addBook(newTitle.trim(), newAuthor.trim(), newRating, prog, newCoverUri);
     setAddModalVisible(false);
   };
 
@@ -121,13 +161,16 @@ export default function DashboardScreen() {
     return true;
   });
 
-  const renderBookItem = ({ item }: ListRenderItemInfo<Book>) => (
-    <BookCard
-      title={tBook(item.id, 'title') || item.title}
-      author={tBook(item.id, 'author') || item.author}
-      rating={item.rating}
-      progress={item.progress}
-    />
+  const renderBookItem = ({ item, index }: ListRenderItemInfo<Book>) => (
+    <Animated.View entering={FadeInUp.delay(index * 100).duration(400)}>
+      <BookCard
+        title={tBook(item.id, 'title') || item.title}
+        author={tBook(item.id, 'author') || item.author}
+        rating={item.rating}
+        progress={item.progress}
+        coverUri={item.coverUri ?? undefined}
+      />
+    </Animated.View>
   );
 
   const keyExtractor = (item: Book) => item.id;
@@ -139,7 +182,7 @@ export default function DashboardScreen() {
   const totalPagesRead = books.reduce((acc, b) => acc + Math.round(b.progress * 2.5), 0);
 
   const ListHeader = (
-    <View>
+    <Animated.View entering={FadeIn.duration(600)}>
       {/* ── Header ─────────────────────────────────────────── */}
       <View style={[styles.header, { flexDirection }]}>
         <View style={{ alignItems: isRTL ? 'flex-end' : 'flex-start', flex: 1 }}>
@@ -248,7 +291,7 @@ export default function DashboardScreen() {
           <Text style={styles.seeAll}>{t('seeAll')}</Text>
         </TouchableOpacity>
       </View>
-    </View>
+    </Animated.View>
   );
 
   return (
@@ -345,6 +388,36 @@ export default function DashboardScreen() {
           />
           <View style={styles.addBookContent}>
             <Text style={styles.modalTitle}>{t('addBookTitle')}</Text>
+
+            {/* ── Book Cover Picker ── */}
+            <View style={styles.coverPickerSection}>
+              <TouchableOpacity
+                style={styles.coverPickerButton}
+                activeOpacity={0.8}
+                onPress={handlePickCover}
+              >
+                {newCoverUri ? (
+                  <Image source={{ uri: newCoverUri }} style={styles.coverPreview} />
+                ) : (
+                  <View style={styles.coverPickerPlaceholder}>
+                    <View style={styles.coverPickerIconWrap}>
+                      <Ionicons name="camera" size={28} color={Colors.primary} />
+                    </View>
+                    <Text style={styles.coverPickerLabel}>{t('addCover')}</Text>
+                    <Text style={styles.coverPickerHint}>{t('bookCover')}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+              {newCoverUri && (
+                <TouchableOpacity
+                  style={styles.removeCoverBtn}
+                  onPress={() => setNewCoverUri(null)}
+                >
+                  <Ionicons name="close-circle" size={22} color={Colors.error} />
+                  <Text style={styles.removeCoverText}>{t('removeCover')}</Text>
+                </TouchableOpacity>
+              )}
+            </View>
 
             {/* Title Input */}
             <View style={styles.inputGroup}>
@@ -731,5 +804,70 @@ const styles = StyleSheet.create({
   saveButtonText: {
     ...Typography.bodyMedium,
     color: Colors.textOnPrimary,
+  },
+
+  // ── Book Cover Picker ────────────────────────────────────────────────────────
+  coverPickerSection: {
+    alignItems: 'center',
+    marginBottom: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  coverPickerButton: {
+    width: 100,
+    height: 148,
+    borderRadius: BorderRadius.md,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: Colors.primary,
+    borderStyle: 'dashed',
+  },
+  coverPickerPlaceholder: {
+    flex: 1,
+    backgroundColor: Colors.sandLight,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    padding: 8,
+  },
+  coverPickerIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: Colors.primary + '18',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  coverPickerLabel: {
+    ...Typography.captionMedium,
+    color: Colors.primary,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  coverPickerHint: {
+    ...Typography.caption,
+    color: Colors.textTertiary,
+    textAlign: 'center',
+    fontSize: 10,
+  },
+  coverPreview: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  removeCoverBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: Colors.error + '12',
+    borderWidth: 1,
+    borderColor: Colors.error + '30',
+  },
+  removeCoverText: {
+    ...Typography.caption,
+    color: Colors.error,
+    fontWeight: '600',
   },
 });

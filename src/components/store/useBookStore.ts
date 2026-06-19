@@ -8,6 +8,14 @@ export interface Book {
   author: string;
   rating: number; // 1 to 5
   progress: number; // 0 to 100
+  coverUri?: string | null; // optional book cover photo
+}
+
+export interface ReadingSession {
+  id: string;
+  bookId: string;
+  date: string; // ISO string
+  durationMinutes: number;
 }
 
 export type FilterType = 'filterAll' | 'filterReading' | 'filterCompleted' | 'filterWantToRead';
@@ -16,11 +24,22 @@ interface BookState {
   books: Book[];
   searchQuery: string;
   selectedFilter: FilterType;
-  addBook: (title: string, author: string, rating: number, progress: number) => void;
+  
+  // Profile & Stats
+  profile: {
+    name: string;
+    avatarUri: string | null;
+  };
+  readingSessions: ReadingSession[];
+
+  // Actions
+  addBook: (title: string, author: string, rating: number, progress: number, coverUri?: string | null) => void;
   updateBookProgress: (id: string, progress: number) => void;
   deleteBook: (id: string) => void;
   setSearchQuery: (query: string) => void;
   setSelectedFilter: (filter: FilterType) => void;
+  setProfile: (name: string, avatarUri: string | null) => void;
+  addReadingSession: (bookId: string, durationMinutes: number) => void;
 }
 
 const DEFAULT_BOOKS: Book[] = [
@@ -67,14 +86,21 @@ export const useBookStore = create<BookState>()(
       books: DEFAULT_BOOKS,
       searchQuery: '',
       selectedFilter: 'filterAll',
+      
+      profile: {
+        name: 'Hamza Doe',
+        avatarUri: null,
+      },
+      readingSessions: [],
 
-      addBook: (title, author, rating, progress) => {
+      addBook: (title, author, rating, progress, coverUri) => {
         const newBook: Book = {
           id: Date.now().toString(),
           title,
           author,
           rating,
           progress,
+          coverUri: coverUri ?? null,
         };
         set((state) => ({
           books: [newBook, ...state.books],
@@ -102,12 +128,32 @@ export const useBookStore = create<BookState>()(
       setSelectedFilter: (filter) => {
         set({ selectedFilter: filter });
       },
+      
+      setProfile: (name, avatarUri) => {
+        set({ profile: { name, avatarUri } });
+      },
+      
+      addReadingSession: (bookId, durationMinutes) => {
+        const newSession: ReadingSession = {
+          id: Date.now().toString(),
+          bookId,
+          date: new Date().toISOString(),
+          durationMinutes,
+        };
+        set((state) => ({
+          readingSessions: [...state.readingSessions, newSession],
+        }));
+      },
     }),
     {
       name: 'maqra-books-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      // Only persist the books list, not search queries or active filters
-      partialize: (state) => ({ books: state.books }),
+      // Persist books, profile, and readingSessions
+      partialize: (state) => ({ 
+        books: state.books, 
+        profile: state.profile,
+        readingSessions: state.readingSessions 
+      }),
     }
   )
 );
